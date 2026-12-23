@@ -1,0 +1,164 @@
+import C <ha.h> {
+    Devices {
+        type: struct HaDevices
+        ownership: owned
+        drop: ha_devices_free
+    }
+    Output {
+        type: struct HaMixer
+        ownership: owned
+        drop: ha_release
+    }
+    Voice {
+        type: struct HaVoice
+        ownership: owned
+        drop: ha_voice_free
+    }
+    Input {
+        type: struct HaInput
+        ownership: owned
+        drop: ha_close
+    }
+    ha_devices Bool -> Devices?
+    ha_count Devices -> I64
+    ha_name(d: Devices, index: I64) -> CText
+    ha_mixer(name: Text, rate: I64, channels: I64, offline: Bool) -> Output?
+    ha_render(m: Output, frames: I64) -> Block?
+    ha_play(m: Output, path: Text, data: [U8], live: Bool) -> Voice?
+    ha_running Voice -> Bool
+    ha_pause(v: Voice, paused: Bool) -> Bool
+    ha_gain(v: Voice, gain: F64)
+    ha_jump(v: Voice, frame: I64) -> Bool
+    ha_position Voice -> I64
+    ha_feed(v: Voice, data: [U8]) -> I64
+    ha_record(name: Text, rate: I64, channels: I64) -> Input?
+    ha_receive(r: Input, frames: I64) -> Block?
+    ha_lost Input -> I64
+    ha_stop Input -> Bool
+}
+
+devices(input: Bool) -> Result<[Text]> {
+    list = ha_devices(input) else {
+        return Err("cannot enumerate audio devices")
+    }
+    names: [Text] = []
+    for i = 0..ha_count(list) {
+        names.append(ha_name(list, i))
+    }
+    Ok(names)
+}
+
+Mixer {
+    output: Output
+}
+
+Playing {
+    voice: Voice
+}
+
+Recorder {
+    input: Input
+}
+
+mixer(name: Text, rate: I64, channels: I64, offline: Bool) -> Result<Mixer> {
+    if not valid_format(rate, channels) or name.contains(letter(0)) {
+        return Err("invalid output format or device")
+    }
+    ha_mixer(name, rate, channels, offline) {
+        Some(output) Ok(Mixer { output: output })
+        None Err("cannot open audio output {name}")
+    }
+}
+
+Mixer {
+    start(path: Text, data: [U8], live: Bool) -> Result<Playing> {
+        if path.contains(letter(0)) {
+            return Err("invalid audio path")
+        }
+        ha_play(output, path, data, live) {
+            Some(voice) Ok(Playing { voice: voice })
+            None Err("cannot start playback")
+        }
+    }
+
+    play_file(path: Text) = start(path, [], false)
+
+    play(data: [U8]) = start("", data, false)
+
+    live = start("", [], true)
+
+    render(frames: I64) -> Result<[U8]> = ha_render(output, frames) {
+        Some(block) Ok(ha_bytes(block))
+        None Err("render needs an offline mixer and a valid frame count")
+    }
+}
+
+Playing {
+    playing = ha_running(voice)
+
+    position -> Result<I64> {
+        frame = ha_position(voice)
+        if frame < 0 {
+            return Err("no playback cursor")
+        }
+        Ok(frame)
+    }
+
+    pause(paused: Bool) -> Result {
+        if not ha_pause(voice, paused) {
+            return Err("cannot change playback state")
+        }
+        Ok
+    }
+
+    stop -> Result = pause(true)
+
+    gain(value: F64) -> Result {
+        if not (value >= 0 and value <= 16) {
+            return Err("gain out of range")
+        }
+        ha_gain(voice, value)
+        Ok
+    }
+
+    seek(frame: I64) -> Result {
+        if not ha_jump(voice, frame) {
+            return Err("cannot seek playback")
+        }
+        Ok
+    }
+
+    feed(pcm: [U8]) -> Result<I64> {
+        frames = ha_feed(voice, pcm)
+        if frames < 0 {
+            return Err("expected whole frames for a live stream")
+        }
+        Ok(frames)
+    }
+}
+
+record(name: Text, rate: I64, channels: I64) -> Result<Recorder> {
+    if not valid_format(rate, channels) or name.contains(letter(0)) {
+        return Err("invalid recording format or device")
+    }
+    ha_record(name, rate, channels) {
+        Some(input) Ok(Recorder { input: input })
+        None Err("cannot start recording from {name}")
+    }
+}
+
+Recorder {
+    lost_frames = ha_lost(input)
+
+    read(frames: I64) -> Result<[U8]> = ha_receive(input, frames) {
+        Some(block) Ok(ha_bytes(block))
+        None Err("cannot read recorded samples")
+    }
+
+    stop -> Result {
+        if not ha_stop(input) {
+            return Err("cannot stop recording")
+        }
+        Ok
+    }
+}

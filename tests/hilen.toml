@@ -1,0 +1,5 @@
+[package]
+name = "audio_tests"
+
+[dependencies]
+audio = { path = ".." }

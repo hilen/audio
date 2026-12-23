@@ -1,0 +1,95 @@
+import std.file
+
+test codecs {
+    for suffix in ["wav" "mp3" "ogg" "flac"] {
+        path = "tests/tone.{suffix}"
+        file = audio.open_stream(path, 16000, 1)?
+        data = read_bytes(path)?
+        memory = audio.memory_stream(data, 16000, 1)?
+        first = file.read(160)?
+        expect(first.count == 320)
+        compare(first, memory.read(160)?)
+        file.seek(0)?
+        compare(first, file.read(160)?)
+        expect(audio.decode(data, 16000, 1)?.count >= 6000)
+    }
+}
+
+compare(left: [U8], right: [U8]) {
+    expect(left.count == right.count)
+    for i = 0..left.count {
+        expect(left[i] == right[i])
+    }
+}
+
+test mixing {
+    mix = audio.mixer("", 16000, 1, true)?
+    one = mix.live?
+    two = mix.live?
+    pcm: [U8] = []
+    for i = 0..1024 {
+        pcm += [0 16]
+    }
+    expect(one.feed(pcm)? == 1024)
+    expect(two.feed(pcm)? == 1024)
+    chunk = mix.render(512)?
+    expect(chunk[1023] >= 31 and chunk[1023] <= 32)
+    one.stop()?
+    expect(not one.playing)
+    two.gain(0.5)?
+    tail = mix.render(512)?
+    expect(tail[1023] >= 7 and tail[1023] <= 8)
+}
+
+test playback {
+    mix = audio.mixer("", 16000, 1, true)?
+    voice = mix.play_file("tests/tone.wav")?
+    expect(voice.playing)
+    voice.seek(800)?
+    expect(mix.render(128)?.count == 256)
+    expect(voice.position()? >= 928)
+    voice.pause(true)?
+    expect(not voice.playing)
+    voice.pause(false)?
+    expect(voice.playing)
+}
+
+test invalid_audio {
+    audio.decode([0 1 2], 16000, 1) {
+        Ok(_) expect(false)
+        Err(_) {}
+    }
+    audio.mixer("", 0, 1, true) {
+        Ok(_) expect(false)
+        Err(_) {}
+    }
+    mix = audio.mixer("", 16000, 2, true)?
+    live = mix.live?
+    live.feed([1 2]) {
+        Ok(_) expect(false)
+        Err(_) {}
+    }
+    live.seek(5) {
+        Ok expect(false)
+        Err(_) {}
+    }
+}
+
+test memory_playback_and_conversion {
+    mix = audio.mixer("", 32000, 2, true)?
+    clip = mix.play(read_bytes("tests/tone.flac")?)?
+    data = mix.render(1024)?
+    expect(data.count == 4096)
+    expect(clip.position()? >= 1024)
+    converted = audio.decode_file("tests/tone.wav", 32000, 2)?
+    expect(converted.count >= 31900 and converted.count <= 32100)
+    audible = false
+    for i = 0..1024 {
+        expect(data[4 * i] == data[4 * i + 2])
+        expect(data[4 * i + 1] == data[4 * i + 3])
+        if data[4 * i + 1] != 0 {
+            audible = true
+        }
+    }
+    expect(audible)
+}

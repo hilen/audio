@@ -1,0 +1,75 @@
+import C <ha.h> <miniaudio.h> <stb_vorbis.h> {
+    Source {
+        type: struct HaSource
+        ownership: owned
+        drop: ha_free
+    }
+    Block {
+        type: struct HaBlock
+        ownership: owned
+        drop: ha_drop
+    }
+    ha_open(path: Text, data: [U8], rate: I64, channels: I64) -> Source?
+    ha_read(source: Source, frames: I64) -> Block?
+    ha_bytes Block -> [U8] {
+        length: count
+        ownership: borrowed
+    }
+    ha_seek(source: Source, frame: I64) -> Bool
+}
+
+Stream {
+    source: Source
+}
+
+Stream {
+    read(frames: I64) -> Result<[U8]> = ha_read(source, frames) {
+        Some(block) Ok(ha_bytes(block))
+        None Err("cannot read audio frames")
+    }
+
+    seek(frame: I64) -> Result {
+        if not ha_seek(source, frame) {
+            return Err("cannot seek to frame {frame}")
+        }
+        Ok
+    }
+
+    read_all -> Result<[U8]> {
+        data: [U8] = []
+        while true {
+            chunk = read(8192)?
+            if chunk.is_empty {
+                break
+            }
+            data += chunk
+        }
+        Ok(data)
+    }
+}
+
+valid_format(rate: I64, channels: I64) = rate >= 8000 and rate <= 192000 and (channels == 1 or channels == 2)
+
+open_audio(path: Text, data: [U8], rate: I64, channels: I64) -> Result<Stream> {
+    if not valid_format(rate, channels) or path.contains(letter(0)) {
+        return Err("invalid audio format or path")
+    }
+    ha_open(path, data, rate, channels) {
+        Some(source) Ok(Stream { source: source })
+        None Err("cannot open audio")
+    }
+}
+
+open_stream(path: Text, rate: I64, channels: I64) = open_audio(path, [], rate, channels)
+
+memory_stream(data: [U8], rate: I64, channels: I64) = open_audio("", data, rate, channels)
+
+decode(data: [U8], rate: I64, channels: I64) -> Result<[U8]> {
+    stream = memory_stream(data, rate, channels)?
+    stream.read_all()
+}
+
+decode_file(path: Text, rate: I64, channels: I64) -> Result<[U8]> {
+    stream = open_stream(path, rate, channels)?
+    stream.read_all()
+}
