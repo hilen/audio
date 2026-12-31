@@ -1,0 +1,7 @@
+import playback
+
+test stereo_conversion {
+    data = stereo([I16(-1) 256], 24000, 1)?
+    expect(data == [U8(255) 255 255 255 255 255 255 255 0 1 0 1 0 1 0 1])
+    expect(segment(data, 3.0 / 48000, 5.0 / 48000)? == [U8(0) 1 0 1 0 0 0 0])
+}

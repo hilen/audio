@@ -1,0 +1,5 @@
+[package]
+name = "playback_tests"
+
+[dependencies]
+playback = { lib = "../playback.hllib" }

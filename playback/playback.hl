@@ -1,0 +1,74 @@
+import std.math
+
+import C "hilen_media" <output.h> {
+    OutputHandle = HlPlayback
+    hl_playback_new(volume: F64) -> OutputHandle?
+    hl_playback_drop OutputHandle
+    hl_playback_append(handle: OutputHandle, pcm: [U8]) -> Bool
+    hl_playback_start OutputHandle -> Bool
+    hl_playback_time OutputHandle -> F64
+}
+
+stereo(samples: [I16], rate: I32, channels: I32) -> Result<[U8]> {
+    if rate <= 0 or channels <= 0 or samples.count % I64(channels) != 0 {
+        return Err("invalid audio format")
+    }
+    frames = samples.count / I64(channels) * 48000 / I64(rate)
+    bytes: [U8] = []
+    bytes.reserve(frames * 4)
+    for i = 0..frames {
+        offset = i * I64(rate) / 48000 * I64(channels)
+        for channel = 0..2 {
+            sample = I64(samples[offset + channel % I64(channels)]) + 65536
+            bytes.append(U8(sample % 256))
+            bytes.append(U8(sample / 256 % 256))
+        }
+    }
+    Ok(bytes)
+}
+
+segment(pcm: [U8], start: F64, end: F64) -> Result<[U8]> {
+    if not (start >= 0 and end > start and end <= 86400) or pcm.count % 4 != 0 {
+        return Err("invalid sound range")
+    }
+    first = I64(round(start * 48000)) * 4
+    last = I64(round(end * 48000)) * 4
+    data: [U8] = []
+    if first < min(last, pcm.count) {
+        data = pcm.slice(first, min(last, pcm.count) - 1).clone()
+    }
+    data.resize(last - first, U8(0))
+    Ok(data)
+}
+
+PlaybackOutput {
+    handle: OutputHandle
+    start: F64
+}
+
+output(volume: F64, start: F64) -> Result<PlaybackOutput> {
+    handle = hl_playback_new(volume) else {
+        return Err("cannot open sound output")
+    }
+    Ok(PlaybackOutput { handle: handle start: start })
+}
+
+PlaybackOutput {
+    drop { hl_playback_drop(handle) }
+
+    position = start + hl_playback_time(handle)
+
+    append(pcm: [U8], from: F64, to: F64) -> Result {
+        if not hl_playback_append(handle, segment(pcm, from, to)?) {
+            return Err("cannot queue sound")
+        }
+        Ok
+    }
+
+    play -> Result {
+        if not hl_playback_start(handle) {
+            return Err("cannot start sound")
+        }
+        Ok
+    }
+}

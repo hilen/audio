@@ -1,0 +1,13 @@
+OutputHandle
+PlaybackOutput
+output
+stereo
+segment
+now_playing
+playing
+send_command
+next_command
+command_position
+clear_media
+media_matches
+media_empty

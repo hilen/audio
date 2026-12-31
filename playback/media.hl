@@ -1,0 +1,26 @@
+import C "hilen_media" <output.h> {
+    hl_media_set(title: Text, artist: Text, album: Text, duration: F64)
+    hl_media_playback(playing: Bool, position: F64)
+    hl_media_command(kind: I32, position: F64)
+    hl_media_next -> I32
+    hl_media_take -> F64
+    hl_media_matches(title: Text, duration: F64, position: F64, playing: Bool) -> Bool
+    hl_media_clear()
+    hl_media_empty -> Bool
+}
+
+now_playing(title: Text, artist: Text, album: Text, duration: F64) { hl_media_set(title, artist, album, duration) }
+
+playing(playing: Bool, position: F64) { hl_media_playback(playing, position) }
+
+send_command(kind: I32, position: F64) { hl_media_command(kind, position) }
+
+next_command = hl_media_next
+
+command_position = hl_media_take
+
+clear_media { hl_media_clear() }
+
+media_matches(title: Text, duration: F64, position: F64, playing: Bool) = hl_media_matches(title, duration, position, playing)
+
+media_empty = hl_media_empty
