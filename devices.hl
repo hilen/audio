@@ -1,3 +1,5 @@
+import std.file
+
 import C <ha.h> {
     Devices {
         type: struct HaDevices
@@ -24,7 +26,7 @@ import C <ha.h> {
     ha_name(d: Devices, index: I64) -> CText
     ha_mixer(name: Text, rate: I64, channels: I64, offline: Bool) -> Output?
     ha_render(m: Output, frames: I64) -> Block?
-    ha_play(m: Output, path: Text, data: [U8], live: Bool) -> Voice?
+    ha_play(m: Output, data: [U8], live: Bool) -> Voice?
     ha_running Voice -> Bool
     ha_pause(v: Voice, paused: Bool) -> Bool
     ha_gain(v: Voice, gain: F64)
@@ -75,7 +77,10 @@ Mixer {
         if path.contains(letter(0)) {
             return Err("invalid audio path")
         }
-        ha_play(output, path, data, live) {
+        if not path.is_empty {
+            data = read_bytes(path)?
+        }
+        ha_play(output, data, live) {
             Some(voice) Ok(Playing { voice: voice })
             None Err("cannot start playback")
         }

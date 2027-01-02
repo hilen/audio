@@ -2,4 +2,4 @@
 name = "playback_tests"
 
 [dependencies]
-playback = { lib = "../playback.hllib" }
+playback = "0.1.0"

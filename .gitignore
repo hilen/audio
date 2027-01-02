@@ -1,2 +1,3 @@
 target/
 *.hllib
+/native/audio-*.o

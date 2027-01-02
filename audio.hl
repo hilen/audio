@@ -1,4 +1,6 @@
-import C <ha.h> <miniaudio.h> <stb_vorbis.h> {
+import std.file
+
+import C <ha.h> {
     Source {
         type: struct HaSource
         ownership: owned
@@ -9,7 +11,7 @@ import C <ha.h> <miniaudio.h> <stb_vorbis.h> {
         ownership: owned
         drop: ha_drop
     }
-    ha_open(path: Text, data: [U8], rate: I64, channels: I64) -> Source?
+    ha_open(data: [U8], rate: I64, channels: I64) -> Source?
     ha_read(source: Source, frames: I64) -> Block?
     ha_bytes Block -> [U8] {
         length: count
@@ -54,7 +56,10 @@ open_audio(path: Text, data: [U8], rate: I64, channels: I64) -> Result<Stream> {
     if not valid_format(rate, channels) or path.contains(letter(0)) {
         return Err("invalid audio format or path")
     }
-    ha_open(path, data, rate, channels) {
+    if not path.is_empty {
+        data = read_bytes(path)?
+    }
+    ha_open(data, rate, channels) {
         Some(source) Ok(Stream { source: source })
         None Err("cannot open audio")
     }

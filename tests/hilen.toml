@@ -2,4 +2,4 @@
 name = "audio_tests"
 
 [dependencies]
-audio = { path = ".." }
+audio = "0.1.0"
